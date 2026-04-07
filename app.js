@@ -488,6 +488,33 @@ function escapeHtmlAttr(str) {
     .replace(/</g, "&lt;");
 }
 
+function getImageFallbackDataUri(text) {
+  const safe = String(text || "ElectroMart").slice(0, 28);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#f8fafc"/>
+        <stop offset="1" stop-color="#e2e8f0"/>
+      </linearGradient>
+    </defs>
+    <rect width="100%" height="100%" rx="48" fill="url(#g)"/>
+    <rect x="56" y="56" width="688" height="688" rx="36" fill="rgba(255,255,255,0.65)" stroke="rgba(148,163,184,0.55)" stroke-width="3"/>
+    <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle"
+      font-family="Segoe UI,system-ui,-apple-system,sans-serif"
+      font-size="44" font-weight="800" fill="#0f172a">${safe.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>
+    <text x="50%" y="57%" dominant-baseline="middle" text-anchor="middle"
+      font-family="Segoe UI,system-ui,-apple-system,sans-serif"
+      font-size="22" font-weight="600" fill="#475569">Image unavailable</text>
+  </svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+function imageOnErrorAttr(label) {
+  const uri = getImageFallbackDataUri(label);
+  // eslint-disable-next-line no-useless-escape
+  return `onerror="this.onerror=null;this.src='${uri}';"`;
+}
+
 /** Product grid / home cards: full image + hover swap or zoom */
 function renderProductCardMedia(p) {
   const alt = escapeHtmlAttr(p.name);
@@ -496,7 +523,8 @@ function renderProductCardMedia(p) {
   const useAltHover = Boolean(hover && hover !== main);
   const hoverClass = useAltHover ? "product-media--alt-hover" : "product-media--same-hover";
   const altSrc = useAltHover ? hover : main;
-  return `<div class="product-media"><div class="product-media-frame ${hoverClass}"><img class="product-img-base" src="${main}" alt="${alt}" loading="lazy"><img class="product-img-alt" src="${altSrc}" alt="" loading="lazy" aria-hidden="true"></div></div>`;
+  const onErr = imageOnErrorAttr(p.name);
+  return `<div class="product-media"><div class="product-media-frame ${hoverClass}"><img class="product-img-base" src="${main}" alt="${alt}" loading="lazy" ${onErr}><img class="product-img-alt" src="${altSrc}" alt="" loading="lazy" aria-hidden="true" ${onErr}></div></div>`;
 }
 
 // Utilities
@@ -534,32 +562,54 @@ function initAccountHeader() {
   const line2 = account.querySelector(".header-account-line2");
 
   if (user && user.name) {
+    if (!account.closest(".account-dropdown")) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "account-dropdown";
+      account.parentNode.insertBefore(wrapper, account);
+      wrapper.appendChild(account);
+    }
+
     account.setAttribute("href", "profile.html");
     if (line1) line1.textContent = "Hello, " + user.name;
-    if (line2) line2.textContent = "Your Account";
+    if (line2) line2.textContent = "Account & Lists";
 
-    const actions = document.querySelector(".header-actions");
-    if (actions && !actions.querySelector("[data-logout-btn]")) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "header-theme";
-      btn.setAttribute("data-logout-btn", "");
-      btn.setAttribute("aria-label", "Logout");
-      btn.textContent = "Logout";
-      btn.addEventListener("click", () => {
+    const wrapper = account.closest(".account-dropdown");
+    if (wrapper && !wrapper.querySelector("[data-account-panel]")) {
+      const panel = document.createElement("div");
+      panel.className = "account-dropdown-panel";
+      panel.setAttribute("data-account-panel", "");
+      panel.innerHTML = `
+        <div class="account-dropdown-grid">
+          <div>
+            <div class="account-dropdown-title">Your account</div>
+            <a class="account-dropdown-link" href="profile.html"><span>Profile</span><span>›</span></a>
+            <a class="account-dropdown-link" href="orders.html"><span>Your Orders</span><span>›</span></a>
+            <a class="account-dropdown-link" href="cart.html"><span>Your Cart</span><span>›</span></a>
+          </div>
+          <div class="account-dropdown-cta">
+            <button class="account-dropdown-btn primary" type="button" data-logout-btn>Logout</button>
+          </div>
+        </div>
+      `;
+      wrapper.appendChild(panel);
+
+      const logoutBtn = panel.querySelector("[data-logout-btn]");
+      logoutBtn.addEventListener("click", () => {
         setCurrentUser(null);
         updateCartCountBadge();
         window.location.href = "index.html";
       });
-      actions.appendChild(btn);
     }
   } else {
     account.setAttribute("href", "login.html");
     if (line1) line1.textContent = "Hello";
     if (line2) line2.textContent = "Account & Login";
 
-    const logoutBtn = document.querySelector("[data-logout-btn]");
-    if (logoutBtn) logoutBtn.remove();
+    const wrapper = account.closest(".account-dropdown");
+    if (wrapper) {
+      const panel = wrapper.querySelector("[data-account-panel]");
+      if (panel) panel.remove();
+    }
   }
 }
 
@@ -968,14 +1018,15 @@ function initProductDetailsPage() {
     ? "product-gallery-swap product-gallery-swap--dual"
     : "product-gallery-swap product-gallery-swap--zoom";
   const hint = hasSecond ? "Hover: alternate view" : "Hover: zoom view";
+  const onErr = imageOnErrorAttr(product.name);
 
   container.innerHTML = `
     <div class="product-detail-layout">
       <div class="product-gallery">
         <div class="${swapClass}">
           <span class="product-gallery-hint">${hint}</span>
-          <img class="gallery-img-primary" src="${product.image}" alt="${escapeHtmlAttr(product.name)}">
-          <img class="gallery-img-alt" src="${hasSecond ? product.imageHover : product.image}" alt="">
+          <img class="gallery-img-primary" src="${product.image}" alt="${escapeHtmlAttr(product.name)}" ${onErr}>
+          <img class="gallery-img-alt" src="${hasSecond ? product.imageHover : product.image}" alt="" ${onErr}>
         </div>
       </div>
       <div class="product-info">

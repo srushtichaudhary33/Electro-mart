@@ -523,6 +523,55 @@ function setCurrentUser(user) {
   else localStorage.removeItem(STORAGE_KEYS.USER);
 }
 
+function initAccountHeader() {
+  const user = getCurrentUser();
+  const accountLinks = Array.from(document.querySelectorAll(".header-account"));
+  if (!accountLinks.length) return;
+
+  // Use the first account link as the "Account" entry
+  const account = accountLinks[0];
+  const line1 = account.querySelector(".header-account-line1");
+  const line2 = account.querySelector(".header-account-line2");
+
+  if (user && user.name) {
+    account.setAttribute("href", "profile.html");
+    if (line1) line1.textContent = "Hello, " + user.name;
+    if (line2) line2.textContent = "Your Account";
+
+    const actions = document.querySelector(".header-actions");
+    if (actions && !actions.querySelector("[data-logout-btn]")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "header-theme";
+      btn.setAttribute("data-logout-btn", "");
+      btn.setAttribute("aria-label", "Logout");
+      btn.textContent = "Logout";
+      btn.addEventListener("click", () => {
+        setCurrentUser(null);
+        updateCartCountBadge();
+        window.location.href = "index.html";
+      });
+      actions.appendChild(btn);
+    }
+  } else {
+    account.setAttribute("href", "login.html");
+    if (line1) line1.textContent = "Hello";
+    if (line2) line2.textContent = "Account & Login";
+
+    const logoutBtn = document.querySelector("[data-logout-btn]");
+    if (logoutBtn) logoutBtn.remove();
+  }
+}
+
+function requireLoginOrRedirect() {
+  const user = getCurrentUser();
+  if (!user) {
+    window.location.href = "login.html";
+    return null;
+  }
+  return user;
+}
+
 function getUsers() {
   return readJSON(STORAGE_KEYS.USERS, []);
 }
@@ -1485,6 +1534,7 @@ function initHomePage() {
 document.addEventListener("DOMContentLoaded", () => {
   initTheme();
   updateCartCountBadge();
+  initAccountHeader();
   const page = document.body.dataset.page;
   switch (page) {
     case "home":
@@ -1517,8 +1567,39 @@ document.addEventListener("DOMContentLoaded", () => {
     case "contact":
       initContactPage();
       break;
+    case "profile":
+      initProfilePage();
+      break;
     default:
       break;
   }
 });
+
+function initProfilePage() {
+  const user = requireLoginOrRedirect();
+  if (!user) return;
+  const el = document.querySelector("[data-profile]");
+  if (!el) return;
+
+  el.innerHTML = `
+    <div class="card" style="max-width:720px;">
+      <h2 class="section-title" style="margin-bottom:0.35rem;">Your account</h2>
+      <div class="muted" style="margin-bottom:1rem;">You stay logged in until you logout.</div>
+      <div class="summary-row"><span>Name</span><span>${escapeHtmlAttr(user.name)}</span></div>
+      <div class="summary-row"><span>Email</span><span>${escapeHtmlAttr(user.email || "")}</span></div>
+      <div style="margin-top:1.1rem; display:flex; gap:0.6rem; flex-wrap:wrap;">
+        <a class="btn btn-secondary" href="orders.html">Your orders</a>
+        <a class="btn btn-secondary" href="products.html">Continue shopping</a>
+        <button class="btn btn-primary" type="button" data-profile-logout>Logout</button>
+      </div>
+    </div>
+  `;
+
+  const logout = el.querySelector("[data-profile-logout]");
+  logout.addEventListener("click", () => {
+    setCurrentUser(null);
+    updateCartCountBadge();
+    window.location.href = "index.html";
+  });
+}
 

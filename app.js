@@ -687,6 +687,100 @@ function initTheme() {
   }
 }
 
+function initLiveHeaderSearch() {
+  const form = document.querySelector(".header-search");
+  const input = document.querySelector(".header-search-input");
+  if (!form || !input) return;
+
+  let panel = form.querySelector(".search-suggest");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.className = "search-suggest";
+    panel.setAttribute("role", "listbox");
+    form.appendChild(panel);
+  }
+
+  const maxItems = 6;
+
+  function close() {
+    panel.classList.remove("is-open");
+    panel.innerHTML = "";
+  }
+
+  function openWith(items) {
+    if (!items.length) return close();
+    panel.innerHTML = items
+      .map((p) => {
+        const title = escapeHtmlAttr(p.name);
+        const meta = escapeHtmlAttr(p.category) + " • ₹" + p.price.toLocaleString("en-IN");
+        const onErr = imageOnErrorAttr(p.name);
+        return `
+          <a class="search-suggest-item" role="option" href="product-details.html?id=${p.id}">
+            <img class="search-suggest-thumb" src="${p.image}" alt="" aria-hidden="true" loading="lazy" ${onErr}>
+            <div>
+              <div class="search-suggest-title">${title}</div>
+              <div class="search-suggest-meta">${meta}</div>
+            </div>
+          </a>
+        `;
+      })
+      .join("");
+    panel.classList.add("is-open");
+  }
+
+  function computeMatches(q) {
+    const query = (q || "").trim().toLowerCase();
+    if (!query) return [];
+    return PRODUCTS.filter((p) => {
+      const name = p.name.toLowerCase();
+      const cat = p.category.toLowerCase();
+      return name.includes(query) || cat.includes(query);
+    }).slice(0, maxItems);
+  }
+
+  input.addEventListener("input", () => {
+    openWith(computeMatches(input.value));
+  });
+
+  input.addEventListener("focus", () => {
+    openWith(computeMatches(input.value));
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!form.contains(e.target)) close();
+  });
+
+  form.addEventListener("submit", (e) => {
+    // If user submits, redirect to products listing with q parameter
+    e.preventDefault();
+    const q = (input.value || "").trim();
+    window.location.href = "products.html?q=" + encodeURIComponent(q);
+  });
+}
+
+function initScrollToTopButton() {
+  if (document.querySelector("[data-scroll-top]")) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "scroll-top-btn";
+  btn.setAttribute("data-scroll-top", "");
+  btn.setAttribute("aria-label", "Scroll to top");
+  btn.textContent = "↑";
+  document.body.appendChild(btn);
+
+  function update() {
+    const y = window.scrollY || document.documentElement.scrollTop || 0;
+    btn.classList.toggle("is-visible", y > 420);
+  }
+
+  window.addEventListener("scroll", update, { passive: true });
+  update();
+
+  btn.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+}
+
 // Navbar cart badge
 function updateCartCountBadge() {
   const badge = document.querySelector("[data-cart-count]");
@@ -698,6 +792,10 @@ function updateCartCountBadge() {
 
 // Cart helpers
 function addToCart(productId, quantity = 1) {
+  if (!getCurrentUser()) {
+    window.location.href = "login.html";
+    return;
+  }
   const cart = getCart();
   const existing = cart.find((item) => item.productId === productId);
   if (existing) {
@@ -1579,6 +1677,20 @@ function initHomePage() {
       alert("Item added to cart.");
     });
   });
+
+  const slider = document.querySelector("[data-product-slider]");
+  if (slider) {
+    const track = slider.querySelector(".product-slider-track");
+    const left = slider.querySelector("[data-slider-left]");
+    const right = slider.querySelector("[data-slider-right]");
+    const amount = 520;
+    if (left && track) {
+      left.addEventListener("click", () => track.scrollBy({ left: -amount, behavior: "smooth" }));
+    }
+    if (right && track) {
+      right.addEventListener("click", () => track.scrollBy({ left: amount, behavior: "smooth" }));
+    }
+  }
 }
 
 // Bootstrap based on data-page attribute
@@ -1586,7 +1698,28 @@ document.addEventListener("DOMContentLoaded", () => {
   initTheme();
   updateCartCountBadge();
   initAccountHeader();
+  initLiveHeaderSearch();
+  initScrollToTopButton();
   const page = document.body.dataset.page;
+
+  // Registration/login compulsory for product + buying flows
+  const protectedPages = new Set([
+    "products",
+    "product-details",
+    "cart",
+    "checkout",
+    "orders",
+    "payment",
+    "profile",
+  ]);
+  if (page && protectedPages.has(page)) {
+    const user = getCurrentUser();
+    if (!user) {
+      window.location.href = "login.html";
+      return;
+    }
+  }
+
   switch (page) {
     case "home":
       initHomePage();
